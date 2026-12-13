@@ -94,11 +94,13 @@ def elites(instance):
     return drop_repeated_steps(raw)
 
 
-def test_runs(instance):
-    """TEST_RUNS held-out GA runs of an instance (run ids N_RUNS.., seeds BASE_SEED + run id), never trained on."""
+def test_runs(instance, drop=True):
+    """TEST_RUNS held-out GA runs of an instance (run ids N_RUNS.., seeds BASE_SEED + run id), never trained on;
+    drop=False keeps every generation (repeated elites included)."""
     suffix = "" if instance == "tsp21" else f"_{instance}"
     path = os.path.join(OUTPUT_DIR, f"trajectories_test{TEST_RUNS}{suffix}_{DATA_HASH}.npz")
-    return drop_repeated_steps(load_or_generate_runs(path, INSTANCES[instance], np.arange(N_RUNS, N_RUNS + TEST_RUNS)))
+    data = load_or_generate_runs(path, INSTANCES[instance], np.arange(N_RUNS, N_RUNS + TEST_RUNS))
+    return drop_repeated_steps(data) if drop else data
 
 
 def split_runs():

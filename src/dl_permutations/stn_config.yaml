@@ -26,3 +26,9 @@ test_set_config:
 
 replication_config:
   tsp_seeds: [101, 102, 103, 104, 105]
+
+# run overlap statistics (notebooks/stn_overlap.ipynb); not part of any checkpoint hash
+overlap_config:
+  ks: [5, 10, 20, 50]
+  null_draws: 200
+  null_seed: 0
