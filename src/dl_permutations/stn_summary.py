@@ -81,24 +81,24 @@ def metrics(data, Z):
             "funnel": funnel, "end_equal": end_equal, "gen_r2": generation_r2(data, Z)}
 
 
-def summary_rows(results):
+def summary_rows(results, metrics=METRICS):
     """results: name -> list of metric dicts (one per seed). One row per name: the mean and, for several seeds, the
     sd of every metric."""
     rows = []
     for name, runs in results.items():
-        x = np.array([[r[m] for m in METRICS] for r in runs])
-        row = {"variant": name, "n": len(x), **dict(zip(METRICS, x.mean(axis=0)))}
+        x = np.array([[r[m] for m in metrics] for r in runs], dtype=float)
+        row = {"variant": name, "n": len(x), **dict(zip(metrics, x.mean(axis=0)))}
         if len(x) > 1:
-            row.update({f"{m} sd": v for m, v in zip(METRICS, x.std(axis=0, ddof=1))})
+            row.update({f"{m} sd": v for m, v in zip(metrics, x.std(axis=0, ddof=1))})
         rows.append(row)
     return rows
 
 
-def format_rows(rows):
+def format_rows(rows, metrics=METRICS):
     """Text table of summary_rows: 'mean' or 'mean ± sd' per metric."""
-    columns = ["variant", *METRICS]
+    columns = ["variant", *metrics]
     cells = [[str(r["variant"])] + [f"{r[m]:.3f}" + (f" ± {r[m + ' sd']:.3f}" if m + " sd" in r else "")
-                                    for m in METRICS] for r in rows]
+                                    for m in metrics] for r in rows]
     widths = [max(len(c), *(len(line[i]) for line in cells)) for i, c in enumerate(columns)]
     return "\n".join("  ".join(v.rjust(w) for v, w in zip(line, widths)) for line in [columns] + cells)
 

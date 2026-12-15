@@ -101,11 +101,65 @@ def center_layout(center_perms, seed=CENTERS_SEED):
     return MDS(n_components=2, metric="precomputed", init="classical_mds", random_state=seed).fit_transform(D)
 
 
+def nearest_labels(perms, Z, centers):
+    """Nearest of the centers (row indices) for every tour: by edge distance if Z is None, else by L2 distance of Z."""
+    if Z is None:
+        return edge_distance(perms, perms[centers]).argmin(axis=1)
+    return cdist(Z, Z[centers]).argmin(axis=1)
+
+
+def location_entries(labels, run_id, include_start=False, size=None):
+    """Which runs enter which location (at least one transition into it, as in build_stn; with include_start also
+    the starting location, i.e. every location the run visits) and the share of elites per location: a (runs,
+    locations) bool matrix and a vector, size locations (default labels.max() + 1). Rows must be grouped by run and
+    ordered by generation."""
+    runs, run_idx = np.unique(run_id, return_inverse=True)
+    size = labels.max() + 1 if size is None else size
+    moved = np.r_[False, (labels[1:] != labels[:-1]) & (run_idx[1:] == run_idx[:-1])]
+    if include_start:
+        moved |= np.r_[True, run_idx[1:] != run_idx[:-1]]
+    entered = np.zeros((len(runs), size), dtype=bool)
+    entered[run_idx[moved], labels[moved]] = True
+    return entered, np.bincount(labels, minlength=size) / len(labels)
+
+
+def best_vs_size_matched(labels, run_id, fitness, factor=2.0, min_ref=3):
+    """best_strength against locations of similar size: a null model for the funnel that keeps the run dynamics.
+
+    The best location(s) (cells holding the best tour) are compared with the other occupied locations whose share
+    of elites lies within a factor of the best location's share; if fewer than min_ref qualify, the min_ref closest
+    in log share are used. Returns best_strength (share of runs entering a best location) and the best share of
+    elites, the mean and maximum entry share of the reference locations, their number and share range, and the
+    fraction of references the best location beats (ties count half).
+    """
+    entered, share = location_entries(labels, run_id)
+    min_fitness = np.full(len(share), np.inf)
+    np.minimum.at(min_fitness, labels, fitness)
+    best = np.isclose(min_fitness, fitness.min())
+    best_strength, best_share = entered[:, best].any(axis=1).mean(), share[best].sum()
+    others = np.flatnonzero((share > 0) & ~best)
+    gap = np.abs(np.log(share[others] / best_share))
+    refs = others[gap <= np.log(factor)]
+    if len(refs) < min_ref:
+        refs = others[np.argsort(gap, kind="stable")[:min_ref]]
+    ref_entry = entered[:, refs].mean(axis=0)
+    return {
+        "best_strength": float(best_strength),
+        "best_share": float(best_share),
+        "ref_mean": float(ref_entry.mean()),
+        "ref_max": float(ref_entry.max()),
+        "n_ref": len(refs),
+        "ref_share_min": float(share[refs].min()),
+        "ref_share_max": float(share[refs].max()),
+        "beats": float(np.mean(ref_entry < best_strength) + 0.5 * np.mean(ref_entry == best_strength)),
+    }
+
+
 def analyse_k(data, Z, k):
     """Same k centers in the permutation space and in Z (L2): nearest-center labels, both STNs, the node layout."""
     centers = sample_centers(data["perm"], k)
-    perm_labels = edge_distance(data["perm"], data["perm"][centers]).argmin(axis=1)
-    emb_labels = cdist(Z, Z[centers]).argmin(axis=1)
+    perm_labels = nearest_labels(data["perm"], None, centers)
+    emb_labels = nearest_labels(data["perm"], Z, centers)
     return {
         "k": k,
         "centers": centers,
